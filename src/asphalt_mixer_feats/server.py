@@ -17,6 +17,7 @@ from .asphalt_wal_db import WalDatabaseError
 from .bitumen_schema_bridge.contracts import SchemaBridgeError
 from .feat_coordinator import AsphaltFeatCoordinator, CoordinatorRequestError, build_default_coordinator
 from .mixer_batch_packer.contracts import BatchPackError
+from .mixer_dispatch.contracts import DispatchError
 from .paving_feat_audit.contracts import AuditChainError
 from .pyrometer_outage_mux.contracts import OutageMuxError
 
@@ -31,6 +32,10 @@ ROUTE_MANIFEST: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/contract/rollback", "summary": "Optimistic-lock rollback contract to target version"},
     {"method": "POST", "path": "/api/eval/drift", "summary": "Offline PSI/JS drift and alert Precision/Recall probe"},
     {"method": "GET", "path": "/api/audit/chain", "summary": "SHA-256 audit hash-chain status and optional atomic JSON export"},
+    {"method": "POST", "path": "/api/dispatch/plan", "summary": "Length-aware cross-silo pot grouping and discharge order decision"},
+    {"method": "POST", "path": "/api/dispatch/run", "summary": "Pin contract, run aligned per-pot features, emit temperature receipts"},
+    {"method": "POST", "path": "/api/dispatch/bench", "summary": "Same-load naive-all-in-one vs dispatched time/peak-memory comparison"},
+    {"method": "GET", "path": "/api/dispatch/receipts", "summary": "Query per-pot temperature receipts with grouping reason and effective contract"},
 )
 
 DOMAIN_ERRORS = (
@@ -39,6 +44,7 @@ DOMAIN_ERRORS = (
     WelfordChannelError,
     OutageMuxError,
     BatchPackError,
+    DispatchError,
     ContractVaultError,
     AuditChainError,
     DriftProbeError,
@@ -106,6 +112,18 @@ def make_handler(coordinator: AsphaltFeatCoordinator) -> type[BaseHTTPRequestHan
                 elif path == "/api/audit/chain":
                     export_arg = query.get("export", [None])[0]
                     self._send_json(200, coordinator.audit_chain(export_path=export_arg))
+                elif path == "/api/dispatch/receipts":
+                    pot_id = query.get("pot_id", [None])[0]
+                    receipt_id = query.get("receipt_id", [None])[0]
+                    limit_raw = query.get("limit", ["500"])[0]
+                    try:
+                        limit = int(limit_raw)
+                    except (TypeError, ValueError):
+                        raise CoordinatorRequestError("INVALID_LIMIT", "limit must be an integer")
+                    self._send_json(
+                        200,
+                        coordinator.dispatch_receipts(pot_id=pot_id, receipt_id=receipt_id, limit=limit),
+                    )
                 else:
                     self._send_json(404, {"code": "ROUTE_NOT_FOUND", "error": f"Unknown GET route: {path}"})
             except DOMAIN_ERRORS as exc:
@@ -134,6 +152,15 @@ def make_handler(coordinator: AsphaltFeatCoordinator) -> type[BaseHTTPRequestHan
                 elif path == "/api/eval/drift":
                     body = self._read_json_body()
                     self._send_json(200, coordinator.probe_drift(body))
+                elif path == "/api/dispatch/plan":
+                    body = self._read_json_body()
+                    self._send_json(200, coordinator.plan_dispatch(body))
+                elif path == "/api/dispatch/run":
+                    body = self._read_json_body()
+                    self._send_json(200, coordinator.run_dispatch(body))
+                elif path == "/api/dispatch/bench":
+                    body = self._read_json_body()
+                    self._send_json(200, coordinator.dispatch_benchmark(body))
                 else:
                     self._send_json(404, {"code": "ROUTE_NOT_FOUND", "error": f"Unknown POST route: {path}"})
             except DOMAIN_ERRORS as exc:

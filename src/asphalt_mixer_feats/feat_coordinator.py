@@ -17,6 +17,7 @@ from .asphalt_wal_db import AsphaltWalDb
 from .bitumen_schema_bridge.contracts import CyclicFeatureGraphError
 from .bitumen_schema_bridge.service import BitumenSchemaBridgeService
 from .mixer_batch_packer.service import MixerBatchPackerService
+from .mixer_dispatch.service import MixerDispatchService
 from .paving_feat_audit.service import PavingFeatAuditService
 from .pyrometer_outage_mux.service import PyrometerOutageMuxService
 
@@ -82,6 +83,14 @@ class AsphaltFeatCoordinator:
             outage_mux=self.outage_mux,
             feat_audit=self.feat_audit,
         )
+        self.dispatch_service = MixerDispatchService(
+            vault=self.contract_vault,
+            db=self.wal_db,
+            station_id=str(active_payload.get("plant_id", "PLANT-WEST-04")),
+        )
+        # Dispatch runs pin contracts per run; the broadcast only advances the
+        # dispatch cache epoch so a long-lived planner never observes a stale hash.
+        self.contract_vault.register_listener("mixer_dispatch", self.dispatch_service)
         drift_cfg = active_payload.get("drift_thresholds", {})
         self.drift_probe = AsphaltDriftProbeService(
             psi_warn=float(drift_cfg.get("psi_warn", 0.1)),
@@ -353,6 +362,37 @@ class AsphaltFeatCoordinator:
         """Evaluate feature distribution drift (PSI/JS) and outage alert Precision/Recall."""
         return self.drift_probe.probe_dataset(payload).to_dict()
 
+    def plan_dispatch(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Decide peak mixed-batch grouping, discharge order, and per-pot grouping reasons."""
+        if not isinstance(payload, Mapping):
+            raise CoordinatorRequestError("INVALID_PAYLOAD", "Dispatch payload must be a JSON object")
+        return self.dispatch_service.plan_dispatch(payload).to_dict()
+
+    def run_dispatch(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Plan, pin one contract per run, compute aligned per-pot features, emit receipts."""
+        if not isinstance(payload, Mapping):
+            raise CoordinatorRequestError("INVALID_PAYLOAD", "Dispatch payload must be a JSON object")
+        return self.dispatch_service.run_dispatch(payload).to_dict()
+
+    def dispatch_receipts(
+        self,
+        *,
+        pot_id: str | None = None,
+        receipt_id: str | None = None,
+        limit: int = 500,
+    ) -> dict[str, Any]:
+        """Query temperature receipts by pot/receipt id; each carries grouping reason + contract."""
+        receipts = self.dispatch_service.query_receipts(pot_id=pot_id, receipt_id=receipt_id, limit=limit)
+        return {"count": len(receipts), "receipts": receipts}
+
+    def dispatch_benchmark(self, payload: Mapping[str, Any], *, repeats: int | None = None) -> dict[str, Any]:
+        """Compare legacy all-in-one packing vs length-aware dispatch on time and peak memory."""
+        if not isinstance(payload, Mapping):
+            raise CoordinatorRequestError("INVALID_PAYLOAD", "Dispatch benchmark payload must be a JSON object")
+        if repeats is None:
+            repeats = int(payload.get("repeats", 50) or 50)
+        return self.dispatch_service.benchmark(payload, repeats=int(repeats))
+
     def audit_chain(self, export_path: str | Path | None = None) -> dict[str, Any]:
         """Return SHA-256 hash-chain audit status and optionally perform atomic JSON export."""
         summary = self.feat_audit.build_cached_summary()
@@ -365,10 +405,14 @@ class AsphaltFeatCoordinator:
         root = _project_root()
         stream_payload = _load_json(root / "sample_data" / "asphalt_sensor_stream.json")
         drift_payload = _load_json(root / "sample_data" / "asphalt_drift_eval.json")
+        dispatch_path = root / "sample_data" / "peak_dispatch_jobs.json"
+        dispatch_payload = _load_json(dispatch_path) if dispatch_path.exists() else {"pots": []}
 
         extract_res = self.extract_features(stream_payload)
         drift_res = self.probe_drift(drift_payload)
         audit_res = self.audit_chain(export_path=self.audit_export_path)
+        dispatch_res = self.run_dispatch(dispatch_payload) if dispatch_payload.get("pots") else None
+        dispatch_bench = self.dispatch_benchmark(dispatch_payload) if dispatch_payload.get("pots") else None
         return {
             "mode": "demo",
             "extract": extract_res,
@@ -377,6 +421,8 @@ class AsphaltFeatCoordinator:
                 "verification": audit_res["verification"],
                 "export_outcome": audit_res["export_outcome"],
             },
+            "dispatch": dispatch_res,
+            "dispatch_benchmark": dispatch_bench,
             "contract": {
                 "active_version": self.contract_vault.current_state().active_version,
                 "config_hash": self.contract_vault.current_state().config_hash,

@@ -112,6 +112,26 @@ class AsphaltWalDb:
                     );
                     """
                 )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS dispatch_receipts (
+                        receipt_id TEXT PRIMARY KEY,
+                        run_id TEXT NOT NULL,
+                        pot_id TEXT NOT NULL,
+                        group_id TEXT NOT NULL,
+                        contract_version INTEGER NOT NULL,
+                        config_hash TEXT NOT NULL,
+                        issued_at TEXT NOT NULL,
+                        payload_json TEXT NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_dispatch_receipts_pot ON dispatch_receipts(pot_id);"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_dispatch_receipts_run ON dispatch_receipts(run_id);"
+                )
                 conn.execute("COMMIT;")
             except Exception:
                 conn.execute("ROLLBACK;")
@@ -366,3 +386,91 @@ class AsphaltWalDb:
                 }
                 for r in rows
             ]
+
+    def get_contract_revision(self, version: int) -> dict[str, Any] | None:
+        """Read one persisted contract revision payload/hash by monotonic version."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT version, config_hash, actor, reason, created_at, payload_json "
+                "FROM contract_revisions WHERE version = ?",
+                (int(version),),
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "version": int(row["version"]),
+                "config_hash": str(row["config_hash"]),
+                "actor": str(row["actor"]),
+                "reason": str(row["reason"]),
+                "created_at": str(row["created_at"]),
+                "payload": json.loads(row["payload_json"]),
+            }
+
+    def append_dispatch_receipt(
+        self,
+        *,
+        receipt_id: str,
+        run_id: str,
+        pot_id: str,
+        group_id: str,
+        contract_version: int,
+        config_hash: str,
+        issued_at: str,
+        payload: Mapping[str, Any],
+    ) -> None:
+        """Persist one temperature-control receipt row (idempotent on receipt_id)."""
+        payload_json = json.dumps(dict(payload), sort_keys=True, ensure_ascii=False)
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO dispatch_receipts (
+                        receipt_id, run_id, pot_id, group_id, contract_version,
+                        config_hash, issued_at, payload_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        receipt_id,
+                        run_id,
+                        pot_id,
+                        group_id,
+                        int(contract_version),
+                        config_hash,
+                        issued_at,
+                        payload_json,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+
+    def list_dispatch_receipts(
+        self,
+        *,
+        pot_id: str | None = None,
+        receipt_id: str | None = None,
+        run_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Query persisted receipts filtered by pot/receipt/run, newest first."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if pot_id is not None:
+            clauses.append("pot_id = ?")
+            params.append(str(pot_id))
+        if receipt_id is not None:
+            clauses.append("receipt_id = ?")
+            params.append(str(receipt_id))
+        if run_id is not None:
+            clauses.append("run_id = ?")
+            params.append(str(run_id))
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        limit = max(1, min(int(limit), 5000))
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT payload_json FROM dispatch_receipts{where} ORDER BY issued_at DESC, rowid DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            return [json.loads(r["payload_json"]) for r in rows]

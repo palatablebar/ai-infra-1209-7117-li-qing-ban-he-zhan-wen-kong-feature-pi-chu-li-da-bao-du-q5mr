@@ -53,3 +53,23 @@ $$\text{PSI} = \sum_{i} (p_{\text{curr},i} - p_{\text{base},i}) \ln \frac{p_{\te
 契约发布与回滚在 `BEGIN IMMEDIATE` 事务中校验 `expected_version == active_version`；提交后递增 `version` 并计算 16 位十六进制 `config_hash`，同步广播失效 `bitumen_schema_bridge`、`pyrometer_outage_mux`、`paving_feat_audit` 缓存。审计链第 $k$ 条记录满足：
 $$H_k = \text{SHA256}(\text{seq}_k \,\|\, \text{event\_ts}_k \,\|\, \text{station\_id}_k \,\|\, \text{mixer\_id}_k \,\|\, \text{config\_hash}_k \,\|\, \text{frame\_digest}_k \,\|\, H_{k-1})$$
 其中 $H_0 = 0^{64}$。
+
+### 2.7 高峰混批凑批调度、契约钉版与温控回执（`mixer_dispatch`）
+
+**锅次模型**：每锅 $i$ 含长度 $L_i = |\text{steps}_i|$ 的温控步序列（含 `valid_mask=False` 空槽，空槽仍占张量位），其中有效步 $V_i = \#\{t: m_{i,t}=\text{True}\}$，归属料仓 $s_i$。
+
+**分组成本模型**（与 `mixer_batch_packer` 填充布局严格一致）：组 $g$ 含 $n_g$ 锅、拼批深度 $T_g = \max_{i\in g} L_i$，槽位量 $S_g = n_g T_g$；
+- 组出料屏障耗时 $D_g = C_{\text{cycle}} + \Delta_{\text{step}} T_g$（最长锅决定组内节奏，短锅组内等待 $\Delta_{\text{step}}\sum_{i\in g}(T_g-L_i)$）；
+- 顺序出料计划总耗时（makespan）$T_{\text{plan}} = \sum_g D_g$；
+- 峰值内存信号 $M_{\text{peak}} = \max_g S_g \cdot B_{\text{slot}}$（默认 $B_{\text{slot}}=64$ 字节/槽），并同时报告确定性槽位数 $\max_g S_g$；
+- 计划还统计总等待、平均出锅延迟、填充槽数与跨料仓组数。
+
+**分组决策**：`length_aware` 策略在确定性候选族（到达顺序切块、长度降序定容切块、长度容差桶、以基线峰值槽位为预算及 0.75/0.5 倍预算的槽位贪心拆组）上，按 `0.40·耗时比 + 0.35·峰值内存比 + 0.15·等待比 + 0.10·组数比` 打分，并优先选择对到达顺序基线同时满足 $T_{\text{plan}}\le T_{\text{base}}$ 与 $M_{\text{peak}}\le M_{\text{base}}$ 的 Pareto 改进候选；出料顺序默认 `shortest_first`（短批先出）。`silo_policy=same` 时按料仓独立分组，任何组不得跨仓；`cross`（默认）允许跨仓凑批补满容量。每个锅次的分组理由带稳定代码（`LENGTH_HOMOGENEOUS_BUCKET`、`CROSS_SILO_POOL_FILL`、`MEMORY_BUDGET_SPLIT`、`CAPACITY_SLOT_FILL`、`SILO_AFFINITY_GROUP`、`SOLO_LONG_POT`、`SOLO_RESIDUAL_GROUP`、`ARRIVAL_ORDER_CHUNK`）与中文说明及量化因子。
+
+**契约钉版隔离**：每次 `run_dispatch` 在计算前获取且仅获取一个不可变 `ContractPin`（激活版或 `contract_version` 指定的历史修订版，负载深拷贝）；该次运行的所有组、所有锅、拼批与逐锅复算共用同一 `contract_version`/`config_hash` 及由契约 `temp_bounds_c`、`bitumen_ratio_bounds`、`current_bounds_a.target` 与可选 `dispatch_control.ema_alpha/step_duration_s/...` 导出的 `ThermalControlParams`。并发发布/回滚只改变 WAL 激活指针，不影响已钉版运行；回执中每锅记录同一 `config_hash` 与控制参数指纹。
+
+**同版逐算对齐**：每组以钉版参数构造一个 `MixerBatchPackerService`，先 `pack_batch` 得到拼批向量，再对每锅用同一实例 `pack_single` 做同版逐锅复算；逐锅记录
+$$e_i = \max_j |F^{\text{batch}}_{i,j} - F^{\text{single}}_{i,j}|,\qquad \text{alignment\_ok} = e_i < 10^{-6}.$$
+空槽/哨兵与输入乱序不改变逐锅向量（按 `pot_id` 归位，与拼批内同伴无关）。
+
+**温控回执**：每锅一条 `TemperatureReceipt`（`receipt_id` 由 `plan_id|pot_id|config_hash|向量` 的 SHA-256 前 8 位确定性生成），含锅/搅拌器/料仓、组号与组内位置、全局出料序号、分组理由代码与文本及因子、生效契约版本/哈希/参数指纹、6 维特征向量与逐算向量、契约绑定温控指标（`control_action ∈ {HEAT_UP,HOLD,COOL_DOWN}`、`temp_status`、`thermal_margin_score`、油石比偏差/状态、峰值电流比等）、对齐误差与回执摘要；回执写入内存索引与 SQLite `dispatch_receipts` 表（按 `pot_id`/`receipt_id`/`run_id` 查询，跨进程持久）。

@@ -4,11 +4,11 @@
 
 市政沥青拌合站在连续生产 AC-16 等级配沥青混合料时，在线推理与离线训练面临三类常见工程风险：不同年代拌合楼上位机上报的特征格式跨代混杂（早期离散分箱与新版连续物理量并存）、现场红外测温仪或称重传感器偶发断流、以及离线样本拼接时未来压实度标签混入当前拌合特征帧。
 
-本工程采用 Python 3.11 纯标准库构建，划分为 8 个物理独立的领域子包与顶层协调器（`feat_coordinator.py`）、SQLite WAL 存储层（`asphalt_wal_db.py`）、CLI（`cli.py`）与 HTTP 服务（`server.py`），不依赖任何第三方运行时包。
+本工程采用 Python 3.11 纯标准库构建，划分为 9 个物理独立的领域子包与顶层协调器（`feat_coordinator.py`）、SQLite WAL 存储层（`asphalt_wal_db.py`）、CLI（`cli.py`）与 HTTP 服务（`server.py`），不依赖任何第三方运行时包。
 
 ## 2. 子包划分与无环依赖（DAG）
 
-8 个独立子包均位于 `src/asphalt_mixer_feats/` 下，且各自包含 `contracts.py` 与 `service.py` 公开门面：
+9 个独立子包均位于 `src/asphalt_mixer_feats/` 下，且各自包含 `contracts.py` 与 `service.py` 公开门面：
 
 1. `asphalt_stream_guard`（叶子模块）：执行 `event_ts <= decision_ts` 因果截断、未来压实度回检字段剥离、物理越界过滤与同 `frame_id` 确定性去重。
 2. `aggregate_welford_stat`（叶子模块）：单趟 Welford 在线归约与 Chan 并行归并计算骨料筛分质量序列均值、方差、变异系数及恒定通道安全标准化。
@@ -18,6 +18,7 @@
 6. `paving_feat_audit`（叶子模块）：维护按 `config_hash` 与 `prev_hash` 串联的 SHA-256 特征帧审计链，支持 `fsync + os.replace` 原子 JSON 导出与不可写路径降级回退。
 7. `asphalt_contract_vault`（依赖 `asphalt_wal_db` 及 `bitumen_schema_bridge.service`、`pyrometer_outage_mux.service`、`paving_feat_audit.service`）：在 SQLite WAL `BEGIN IMMEDIATE` 事务内执行乐观锁版本发布/回滚，并向上述三个下游模块同步广播缓存失效通知。
 8. `asphalt_drift_probe`（叶子模块）：离线计算特征分布 PSI 与 Jensen-Shannon 散度，评估告警 Precision、Recall、F1 与 ECE，并安全处理零方差分桶与空正样本集。
+9. `mixer_dispatch`（依赖 `mixer_batch_packer.service` 与 `asphalt_wal_db`，经 `asphalt_contract_vault` 读取契约修订）：高峰混批凑批调度器（`planner.py` 的确定性候选搜索与成本模型）、每运行单契约钉版（`ContractPin`）、拼批/逐锅双路径对齐执行、逐锅温控回执账本（内存索引 + `dispatch_receipts` WAL 表）与 `fuzz.py` 随机/并发对抗探针；另提供 `paving_dispatch`、`mixer_batch_dispatch`、`batch_dispatch`、`peak_mixer_dispatch` 四个薄别名包与 `python -m asphalt_mixer_feats.mixer_dispatch` 入口。
 
 所有跨模块引用均严格呈有向无环图（DAG），不存在循环导入或跨子包私有文件穿透。
 
@@ -38,5 +39,5 @@
 
 ## 5. 运行接口与验证体系
 
-- **CLI**：通过 `python3 -m asphalt_mixer_feats.cli` 提供 `demo`、`degraded`、`extract`、`contract`、`probe` 五个子命令，支持离线全链路自检。
-- **HTTP JSON API**：通过 `http.server.ThreadingHTTPServer` 在容器 `8000` 端口（宿主机映射 `19617`）暴露 `/healthz`、`/routes` 及特征提取、桥接、兜底、契约管理、漂移评估与审计链接口；对格式错误、陈旧版本或图成环等非法请求统一返回 HTTP `400` 结构化 JSON。
+- **CLI**：通过 `python3 -m asphalt_mixer_feats.cli` 提供 `demo`、`degraded`、`extract`、`contract`、`probe`、`dispatch`（`plan/run/receipts/bench`）、`bench`、`fuzz`/`fault-replay` 子命令，支持离线全链路自检、同负载压测对比与并发对抗验证。
+- **HTTP JSON API**：通过 `http.server.ThreadingHTTPServer` 在容器 `8000` 端口（宿主机映射 `19617`）暴露 `/healthz`、`/routes` 及特征提取、桥接、兜底、契约管理、漂移评估、审计链与高峰调度/回执接口；对格式错误、陈旧版本、图成环、空锅集等非法请求统一返回 HTTP `400` 结构化 JSON。
