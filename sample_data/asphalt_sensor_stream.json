@@ -1,0 +1,55 @@
+{
+  "plant_id": "PLANT-WEST-04",
+  "decision_ts": "2026-12-06T08:15:00Z",
+  "schema_generation": "v3",
+  "frames": [
+    {
+      "frame_id": "BATCH-20261206-001",
+      "mixer_id": "MIXER-A1",
+      "silo_id": "SILO-NORTH-01",
+      "event_ts": "2026-12-06T08:13:20Z",
+      "schema_generation": "v3",
+      "sensors": {
+        "fines_0075_pct": 5.82,
+        "mid_236_pct": 31.4,
+        "coarse_475_pct": 54.1,
+        "bitumen_ratio": 0.0481,
+        "discharge_temp_c": 165.4,
+        "mixer_current_a": 149.6
+      },
+      "sieve_series_g": [100000.4, 100000.9, 100000.2, 100000.7, 100000.5]
+    },
+    {
+      "frame_id": "BATCH-20261206-002",
+      "mixer_id": "MIXER-A1",
+      "silo_id": "SILO-NORTH-01",
+      "event_ts": "2026-12-06T08:14:05Z",
+      "schema_generation": "v1",
+      "sensors": {
+        "fines_band": "F_OPT",
+        "mid_band": "M_OPT",
+        "coarse_band": "C_OPT",
+        "bitumen_band": "B_OPT",
+        "temp_tier": "T_OPT",
+        "current_band": "I_NOMINAL"
+      },
+      "sieve_series_g": [100000.1, 100000.6, 100000.3, 100000.8]
+    },
+    {
+      "frame_id": "BATCH-20261206-003",
+      "mixer_id": "MIXER-B2",
+      "silo_id": "SILO-SOUTH-02",
+      "event_ts": "2026-12-06T08:14:40Z",
+      "schema_generation": "v2",
+      "sensors": {
+        "agg_0075": 6.25,
+        "agg_236": 33.1,
+        "agg_475": 52.6,
+        "asphalt_pct": 4.92,
+        "ir_temp_c": 168.2,
+        "pot_amp": 157.4
+      },
+      "sieve_series_g": [100000.0, 100000.0, 100000.0, 100000.0]
+    }
+  ]
+}

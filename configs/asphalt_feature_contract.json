@@ -1,0 +1,103 @@
+{
+  "contract_id": "ac16-asphalt-station-contract",
+  "version": 1,
+  "schema_generation": "v3",
+  "supported_generations": ["v1", "v2", "v3"],
+  "plant_id": "PLANT-WEST-04",
+  "temp_bounds_c": {
+    "min": 115.0,
+    "max": 205.0,
+    "target": 165.0,
+    "tolerance": 12.0
+  },
+  "bitumen_ratio_bounds": {
+    "min": 0.03,
+    "max": 0.072,
+    "target": 0.048
+  },
+  "current_bounds_a": {
+    "min": 12.0,
+    "max": 450.0,
+    "target": 148.0
+  },
+  "gradation_bounds_pct": {
+    "fines_0075": [2.0, 12.0],
+    "mid_236": [16.0, 48.0],
+    "coarse_475": [35.0, 76.0]
+  },
+  "outage_policy": {
+    "max_neighbor_lag_s": 45,
+    "baseline_window_size": 10,
+    "source_priority": {
+      "live_sensor": 0,
+      "nearest_valid": 1,
+      "unit_sliding_baseline": 2,
+      "plant_global_default": 3
+    },
+    "plant_defaults": {
+      "discharge_temp_c": 164.5,
+      "bitumen_ratio": 0.048,
+      "mixer_current_a": 148.0,
+      "fines_0075_pct": 5.8,
+      "mid_236_pct": 31.5,
+      "coarse_475_pct": 54.2
+    }
+  },
+  "drift_thresholds": {
+    "psi_warn": 0.1,
+    "psi_alert": 0.25,
+    "js_alert": 0.12,
+    "min_bucket_eps": 1e-6,
+    "ece_bins": 5
+  },
+  "v1_bin_tables": {
+    "temp_tier": {
+      "T_COLD": 142.0,
+      "T_LOW": 152.0,
+      "T_OPT": 165.0,
+      "T_HIGH": 178.0,
+      "T_HOT": 188.0
+    },
+    "bitumen_band": {
+      "B_LEAN": 0.039,
+      "B_LOW": 0.044,
+      "B_OPT": 0.048,
+      "B_RICH": 0.054,
+      "B_OVER": 0.061
+    },
+    "fines_band": {
+      "F_LOW": 3.5,
+      "F_OPT": 5.8,
+      "F_HIGH": 8.6
+    },
+    "mid_band": {
+      "M_LOW": 24.0,
+      "M_OPT": 31.5,
+      "M_HIGH": 40.0
+    },
+    "coarse_band": {
+      "C_LOW": 45.0,
+      "C_OPT": 54.2,
+      "C_HIGH": 64.0
+    },
+    "current_band": {
+      "I_IDLE": 45.0,
+      "I_NOMINAL": 148.0,
+      "I_HEAVY": 225.0,
+      "I_PEAK": 310.0
+    }
+  },
+  "feature_dag": [
+    {"name": "fines_0075_pct", "deps": [], "formula": "identity"},
+    {"name": "mid_236_pct", "deps": [], "formula": "identity"},
+    {"name": "coarse_475_pct", "deps": [], "formula": "identity"},
+    {"name": "bitumen_ratio", "deps": [], "formula": "identity"},
+    {"name": "discharge_temp_c", "deps": [], "formula": "identity"},
+    {"name": "mixer_current_a", "deps": [], "formula": "identity"},
+    {"name": "gradation_fineness_modulus", "deps": ["fines_0075_pct", "mid_236_pct", "coarse_475_pct"], "formula": "fineness_modulus"},
+    {"name": "thermal_margin_c", "deps": ["discharge_temp_c"], "formula": "thermal_margin"},
+    {"name": "viscosity_proxy", "deps": ["discharge_temp_c", "bitumen_ratio"], "formula": "viscosity_proxy"},
+    {"name": "coating_energy_index", "deps": ["mixer_current_a", "viscosity_proxy", "gradation_fineness_modulus"], "formula": "coating_energy"},
+    {"name": "mix_stability_score", "deps": ["thermal_margin_c", "coating_energy_index", "bitumen_ratio"], "formula": "mix_stability"}
+  ]
+}

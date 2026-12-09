@@ -1,0 +1,27 @@
+{
+  "feature_distributions": {
+    "discharge_temp_c": {
+      "edges": [140.0, 155.0, 162.0, 168.0, 175.0, 195.0],
+      "baseline_values": [158.0, 161.0, 163.5, 164.8, 165.2, 166.1, 167.0, 169.5, 164.0, 165.5],
+      "current_values": [146.0, 148.5, 151.0, 152.5, 154.0, 157.0, 162.5, 178.0, 181.0, 184.0]
+    },
+    "constant_sieve_channel": {
+      "edges": [5.0, 5.5, 6.0, 6.5],
+      "baseline_values": [5.8, 5.8, 5.8, 5.8, 5.8, 5.8],
+      "current_values": [5.8, 5.8, 5.8, 5.8, 5.8, 5.8]
+    }
+  },
+  "alert_predictions": [
+    {"sample_id": "S-01", "y_true": 1, "y_prob": 0.91, "threshold": 0.5},
+    {"sample_id": "S-02", "y_true": 1, "y_prob": 0.78, "threshold": 0.5},
+    {"sample_id": "S-03", "y_true": 0, "y_prob": 0.62, "threshold": 0.5},
+    {"sample_id": "S-04", "y_true": 0, "y_prob": 0.14, "threshold": 0.5},
+    {"sample_id": "S-05", "y_true": 0, "y_prob": 0.09, "threshold": 0.5},
+    {"sample_id": "S-06", "y_true": 1, "y_prob": 0.41, "threshold": 0.5}
+  ],
+  "empty_positive_bucket": [
+    {"sample_id": "NEG-01", "y_true": 0, "y_prob": 0.22, "threshold": 0.5},
+    {"sample_id": "NEG-02", "y_true": 0, "y_prob": 0.11, "threshold": 0.5},
+    {"sample_id": "NEG-03", "y_true": 0, "y_prob": 0.68, "threshold": 0.5}
+  ]
+}

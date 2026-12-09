@@ -1,0 +1,77 @@
+{
+  "decision_ts": "2026-12-06T08:15:00Z",
+  "leakage_stream": [
+    {
+      "frame_id": "LEAK-FUTURE-TS",
+      "mixer_id": "MIXER-A1",
+      "silo_id": "SILO-NORTH-01",
+      "event_ts": "2026-12-06T08:15:30Z",
+      "decision_ts": "2026-12-06T08:15:00Z",
+      "sensors": {
+        "fines_0075_pct": 5.9,
+        "mid_236_pct": 31.8,
+        "coarse_475_pct": 53.7,
+        "bitumen_ratio": 0.0485,
+        "discharge_temp_c": 166.0,
+        "mixer_current_a": 151.0
+      }
+    },
+    {
+      "frame_id": "LEAK-COMPACTION-LABEL",
+      "mixer_id": "MIXER-A1",
+      "silo_id": "SILO-NORTH-01",
+      "event_ts": "2026-12-06T08:14:20Z",
+      "decision_ts": "2026-12-06T08:15:00Z",
+      "compaction_density": 0.986,
+      "post_paving_voids": 3.8,
+      "future_window_temp_mean": 161.2,
+      "sensors": {
+        "fines_0075_pct": 5.75,
+        "mid_236_pct": 31.2,
+        "coarse_475_pct": 54.4,
+        "bitumen_ratio": 0.0479,
+        "discharge_temp_c": null,
+        "mixer_current_a": 147.8
+      }
+    }
+  ],
+  "outage_cases": [
+    {
+      "case_id": "OUTAGE-NEAREST-VALID",
+      "mixer_id": "MIXER-A1",
+      "silo_id": "SILO-NORTH-01",
+      "field": "discharge_temp_c",
+      "decision_ts": "2026-12-06T08:15:00Z",
+      "candidates": [
+        {"source": "plant_global_default", "value": 164.5, "ts": "2026-12-06T08:00:00Z"},
+        {"source": "unit_sliding_baseline", "value": 164.9, "ts": "2026-12-06T08:10:00Z"},
+        {"source": "nearest_valid", "value": 165.7, "ts": "2026-12-06T08:14:35Z"}
+      ]
+    },
+    {
+      "case_id": "OUTAGE-SILO-BASELINE",
+      "mixer_id": "MIXER-B2",
+      "silo_id": "SILO-SOUTH-02",
+      "field": "discharge_temp_c",
+      "decision_ts": "2026-12-06T08:15:00Z",
+      "candidates": [
+        {"source": "nearest_valid", "value": 169.0, "ts": "2026-12-06T08:11:00Z"},
+        {"source": "unit_sliding_baseline", "value": 167.6, "ts": "2026-12-06T08:12:00Z"},
+        {"source": "plant_global_default", "value": 164.5, "ts": "2026-12-06T08:00:00Z"}
+      ]
+    },
+    {
+      "case_id": "OUTAGE-GLOBAL-DEFAULT",
+      "mixer_id": "MIXER-C9",
+      "silo_id": "SILO-UNKNOWN",
+      "field": "discharge_temp_c",
+      "decision_ts": "2026-12-06T08:15:00Z",
+      "candidates": []
+    }
+  ],
+  "cyclic_dag_nodes": [
+    {"name": "thermal_margin_c", "deps": ["coating_energy_index"], "formula": "thermal_margin"},
+    {"name": "coating_energy_index", "deps": ["thermal_margin_c"], "formula": "coating_energy"}
+  ],
+  "welford_extreme_series": [100000.001, 100000.004, 100000.002, 100000.005, 100000.003]
+}
